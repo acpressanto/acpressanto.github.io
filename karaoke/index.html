@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Karaoke in casa</title>
+<style>
+:root{color-scheme:dark;--bg:#3a0718;--deep:#22030d;--red:#a3123a;--ink:#fff1e6;--soft:#eab9bd;--lime:#d8ff3e}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;color:var(--ink);font:17px/1.5 system-ui,sans-serif;background:repeating-linear-gradient(90deg,#4a0a20 0 14px,#3a0718 14px 34px,#2b0511 34px 44px) fixed}
+main{max-width:620px;margin:auto;padding:24px 18px 48px}
+h1{font-size:40px;line-height:1.05;margin:10px 0 12px}h2{font-size:21px;margin:0 0 10px}p{margin:0 0 14px}
+button,input,.file{font:inherit;min-height:48px;border-radius:12px;border:0;padding:10px 16px}
+button,.file{cursor:pointer;background:var(--red);color:var(--ink);font-weight:600}
+button.go{background:var(--lime);color:#1b2200;width:100%;font-size:19px;min-height:58px}
+input[type=text]{width:100%;background:var(--deep);color:var(--ink);border:2px solid var(--red)}
+input[type=range]{width:100%;padding:0;accent-color:var(--lime);min-height:40px}
+:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+section{background:var(--deep);border-radius:18px;padding:18px;margin:0 0 16px}
+label{display:block;margin:0 0 12px}.row{display:flex;gap:10px;align-items:center}.row>*{flex:1}
+.small{font-size:15px;color:var(--soft)}
+#qr{background:#fff;border-radius:12px;padding:10px;width:210px;margin:0 auto 12px}#qr svg{display:block;width:100%;height:auto}
+#code{font-size:46px;font-weight:800;letter-spacing:.12em;text-align:center;line-height:1.1}
+.mic{border-left:10px solid var(--c);background:#380a1a;border-radius:12px;padding:12px;margin:0 0 10px}
+.mic b{overflow-wrap:anywhere}.mic button{flex:none;padding:8px 14px}
+.bar{height:8px;border-radius:4px;background:#1a0209;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;width:100%;background:var(--c);transform:scaleX(0);transform-origin:left}
+.check{display:flex;gap:12px;align-items:center;min-height:44px}.check input{width:24px;height:24px;accent-color:var(--lime)}
+iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:12px;margin-top:12px}audio{width:100%;margin-top:12px}.file{display:block;text-align:center}
+#talk{display:block;width:min(74vw,290px);aspect-ratio:1;border-radius:50%;margin:26px auto;font-size:25px;color:#1a0209;padding:20px;
+background:radial-gradient(circle,#0005 0 2px,transparent 3px) 0 0/13px 13px,radial-gradient(circle at 35% 28%,#fff,#b9b4bd 60%,#77707c);box-shadow:0 0 0 calc(6px + var(--v,0)*34px) var(--lime)}
+#talk span{background:#fff;border-radius:10px;padding:6px 12px}
+#talk.off{box-shadow:0 0 0 6px var(--red);filter:brightness(.6)}
+#mstate,#hstate{text-align:center;font-weight:600}#err{background:var(--lime);color:#1b2200;padding:14px;border-radius:12px;font-weight:600}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body><main>
+<p id="err" role="alert" hidden></p>
+<div id="home">
+<h1>Karaoke in casa</h1><p>Ogni telefono è un microfono. Uno solo sta attaccato alla cassa.</p>
+<section><h2>Questo telefono canta</h2>
+<label>Il tuo nome<input id="name" type="text" maxlength="20" autocomplete="off"></label>
+<label>Codice della stanza<input id="join" type="text" maxlength="5" autocapitalize="characters" autocomplete="off"></label>
+<button class="go" id="bmic">Entra col microfono</button></section>
+<section><h2>Questo è collegato alla cassa</h2><p class="small">Fallo su un solo telefono o PC, già connesso alla cassa.</p>
+<button id="bhost" style="width:100%">Crea la stanza</button></section>
+</div>
+<div id="host" hidden>
+<h1>Inquadrate e cantate</h1>
+<section><div id="qr"></div><div id="code"></div><p id="hstate" role="status">Apro la stanza…</p><button id="copy" style="width:100%">Copia il link</button></section>
+<section><h2>Microfoni</h2><div id="mics"></div><p id="none" class="small">Ancora nessuno collegato.</p></section>
+<section><h2>Togli l’eco</h2><p id="cstate" role="status">Quando siete tutti collegati, metti in pausa la musica, state in silenzio e premi il tasto. La cassa farà tre fruscii.</p>
+<button class="go" id="cal">Togli l’eco</button></section>
+<section><h2>Base musicale</h2>
+<label>Link di YouTube<input id="yt" type="text" inputmode="url" autocomplete="off"></label>
+<div class="row"><button id="byt">Apri video</button><label class="file" style="margin:0">Scegli file<input id="file" type="file" accept="audio/*,video/*" hidden></label></div>
+<div id="player"></div></section>
+<section><h2>Suono</h2>
+<label>Volume di tutte le voci<input id="vol" type="range" min="0" max="2" step=".05" value="1"></label>
+<label>Riverbero<input id="rev" type="range" min="0" max="1" step=".05" value=".08"></label>
+<label>Forza anti-eco<input id="str" type="range" min="1" max="4" step=".1" value="1.7"></label>
+<label>Ignora i rumori bassi<input id="thr" type="range" min="0" max=".06" step=".002" value=".012"></label>
+<button id="test" style="width:100%">Prova la cassa</button></section>
+</div>
+<div id="mic" hidden>
+<h1 id="who"></h1><p id="mstate" role="status">Mi collego…</p>
+<button id="talk" aria-pressed="true"><span>Acceso</span></button>
+<p class="small" style="text-align:center">Tocca per spegnere o accendere. Tieni il telefono a 5–10 cm dalla bocca, lontano dalla cassa, con lo schermo acceso.</p>
+<button id="leave" style="width:100%">Esci</button>
+</div>
+</main>
+<script>function dspEco(AudioWorkletProcessor,registerProcessor,sampleRate){
+// Cancella-eco: gira sul telefono della cassa, che sa cosa sta suonando.
+// Per ogni microfono e per ogni banda toglie ciò che somiglia al suono appena uscito dalla cassa.
+const N=512,H=256,B=20,S=10;
+const win=Float32Array.from({length:N},(_,i)=>Math.sin(Math.PI*(i+.5)/N));
+const rev=new Uint16Array(N);for(let i=0;i<N;i++){let r=0;for(let k=0;k<9;k++)if(i>>k&1)r|=1<<(8-k);rev[i]=r}
+const cs=new Float32Array(N/2),sn=new Float32Array(N/2);for(let i=0;i<N/2;i++){cs[i]=Math.cos(2*Math.PI*i/N);sn[i]=-Math.sin(2*Math.PI*i/N)}
+function fft(re,im){for(let i=0;i<N;i++){const j=rev[i];if(j>i){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+ for(let l=2;l<=N;l*=2){const h=l/2,q=N/l;for(let i=0;i<N;i+=l)for(let k=0;k<h;k++){const c=cs[k*q],s=sn[k*q],a=i+k,b=a+h,x=re[b]*c-im[b]*s,y=re[b]*s+im[b]*c;re[b]=re[a]-x;im[b]=im[a]-y;re[a]+=x;im[a]+=y}}}
+const band=new Uint8Array(N/2+1);{let e=[];for(let b=0;b<=B;b++)e.push(Math.round(Math.pow(N/2,b/B)));for(let b=1;b<=B;b++)if(e[b]<=e[b-1])e[b]=e[b-1]+1;for(let k=1;k<=N/2;k++){let b=0;while(b<B-1&&k>=e[b+1])b++;band[k]=b}}
+class Eco extends AudioWorkletProcessor{
+ constructor(){super();this.fps=sampleRate/H;this.L=Math.ceil(this.fps*4);this.ref=Array.from({length:this.L},()=>new Float32Array(B));this.t=0;this.pos=0;
+  this.out=new Float32Array(H);this.rb=new Float32Array(N);this.mus=new Float32Array(H);this.s=Array.from({length:S},()=>this.slot());
+  this.re=new Float32Array(N);this.im=new Float32Array(N);this.m=new Float32Array(B);this.e=new Float32Array(B);this.str=1.7;this.thr=.012;this.master=1;this.cal=null;
+  this.port.onmessage=({data:d})=>{if(d.on!==undefined){const s=this.s[d.i]=this.slot();s.on=d.on}else if(d.vol!==undefined)this.s[d.i].vol=d.vol;else if(d.cal)this.start();else Object.assign(this,d.set)}}
+ slot(){return{on:false,vol:1,x:new Float32Array(N),ola:new Float32Array(N),y:new Float32Array(H),g:new Float32Array(B),K:new Float32Array(B).fill(.6),D:-1,cap:1,hold:0,p:0,a:0,lv:0}}
+ bands(x,o){const{re,im}=this;for(let i=0;i<N;i++){re[i]=x[i]*win[i];im[i]=0}fft(re,im);o.fill(0);for(let k=1;k<=N/2;k++)o[band[k]]+=re[k]*re[k]+im[k]*im[k];for(let b=0;b<B;b++)o[b]=Math.sqrt(o[b]*2)/N}
+ start(){const f=this.fps;this.cal={t:0,len:Math.ceil(f*3.6),on:[.3,.8,1.5].map(v=>Math.round(v*f)),d:Math.round(.16*f),r:[],m:this.s.map(()=>[])}}
+ echo(s){const e=this.e;e.fill(0);const f=this.fps;let lo,flat,hi;if(s.D<0){lo=0;flat=hi=Math.round(f)}else{lo=Math.max(0,s.D-8);flat=s.D+10;hi=s.D+Math.round(.45*f)}
+  hi=Math.min(hi,this.L-2);const dec=Math.pow(10,-60/20/(.6*f));let w=1;
+  for(let l=lo;l<=hi;l++){if(l>flat)w*=dec;const r=this.ref[(this.t-1-l+this.L*2)%this.L];for(let b=0;b<B;b++){const v=r[b]*w;if(v>e[b])e[b]=v}}
+  for(let b=0;b<B;b++)e[b]*=s.K[b]*this.str}
+ frame(){const{re,im,m,e}=this,c=this.cal;let tot=1e-9;
+  for(const[i,s]of this.s.entries()){if(!s.on)continue;this.bands(s.x,m);let M=0,E=0;this.echo(s);for(let b=0;b<B;b++){M+=m[b]*m[b];E+=e[b]*e[b]}s.lv=Math.max(s.lv,Math.sqrt(M));
+   if(c)c.m[i].push(m.slice());
+   if(M>E&&Math.sqrt(M)>this.thr)s.hold=Math.round(.13*this.fps);else if(s.hold>0)s.hold--;
+   let P=0;for(let b=0;b<B;b++){const g=s.hold>0&&!c?Math.sqrt(Math.max(0,1-(e[b]*e[b])/(m[b]*m[b]+1e-12))):0;s.g[b]+=(g-s.g[b])*(g>s.g[b]?.6:.4);P+=(m[b]*s.g[b])**2}
+   s.p+=(P-s.p)*(P>s.p?.5:.08);tot+=s.p;
+   for(let k=0;k<=N/2;k++){const g=k?s.g[band[k]]:0;re[k]*=g;im[k]*=g;if(k&&k<N/2){re[N-k]=re[k];im[N-k]=-im[k]}}
+   for(let k=0;k<N;k++)im[k]=-im[k];fft(re,im);
+   for(let k=0;k<N;k++)s.ola[k]+=re[k]*win[k]/N;s.y.set(s.ola.subarray(0,H));s.ola.copyWithin(0,H);s.ola.fill(0,H);s.x.copyWithin(0,H)}
+  const o=this.out;o.fill(0);
+  for(const s of this.s){if(!s.on)continue;const a=Math.sqrt(s.p/tot)*s.vol*s.cap*this.master,a0=s.a;for(let i=0;i<H;i++)o[i]+=s.y[i]*(a0+(a-a0)*i/H);s.a=a}
+  if(c){const on=c.on.some(t=>c.t>=t&&c.t<t+c.d);for(let i=0;i<H;i++)o[i]=on?(Math.random()*2-1)*.22:0}
+  this.rb.copyWithin(0,H);for(let i=0;i<H;i++)this.rb[H+i]=o[i]+this.mus[i];
+  const r=this.ref[this.t%this.L];this.bands(this.rb,r);this.t++;
+  if(c){c.r.push(r.slice());if(++c.t>=c.len){this.cal=null;this.finish(c)}}
+  if(this.t%10===0){this.port.postMessage({lv:this.s.map(s=>s.on?s.lv:0)});for(const s of this.s)s.lv=0}}
+ finish(c){const sum=v=>Math.sqrt(v.reduce((a,x)=>a+x*x,0)),r=c.r.map(sum),n=c.len,res=[];
+  this.s.forEach((s,i)=>{const M=c.m[i];if(!s.on||M.length<n)return;const m=M.map(sum),q=[...m].sort((a,b)=>a-b),nf=q[n>>2],pk=q[Math.floor(n*.97)];
+   if(pk<1e-5)return res.push({i,k:'spento'});
+   const W=c.on[2]+c.d+4;let best=0,D=-1;
+   for(let l=0;l<n-W;l++){let a=0,b=0;for(let t=0;t<W;t++){a+=r[t];b+=m[t+l]}a/=W;b/=W;let x=0,y=0,z=0;for(let t=0;t<W;t++){const u=r[t]-a,v=m[t+l]-b;x+=u*v;y+=u*u;z+=v*v}const p=x/Math.sqrt(y*z+1e-20);if(p>best){best=p;D=l}}
+   if(best<.55){if(pk<.012){s.K.fill(.1);s.D=-1;s.cap=1;return res.push({i,k:'ok',ms:0})}return res.push({i,k:'rumore'})}
+   let mx=0,A=0,R=0;for(let b=0;b<B;b++){const nb=M.map(v=>v[b]).sort((x,y)=>x-y)[n>>2];let a=0,d=1e-12;for(let t=0;t<W;t++){a+=Math.max(0,M[t+D][b]**2-nb*nb);d+=c.r[t][b]**2}A+=a;R+=d;s.K[b]=Math.min(6,Math.max(.03,Math.sqrt(a/d)))}
+   for(let b=1;b<B-1;b++)mx=Math.max(mx,s.K[b]);
+   const k=Math.sqrt(A/R);s.D=D;s.cap=Math.min(1,.4/k);res.push({i,k:s.cap<.5?'alto':'ok',ms:Math.round(D/this.fps*1000)})});
+  this.port.postMessage({res})}
+ process(I,O){const p=this.pos,o=O[0][0];
+  const mu=I[0];for(let j=0;j<128;j++)this.mus[p+j]=mu.length?(mu[0][j]+(mu[1]||mu[0])[j])/2:0;
+  for(let i=0;i<S;i++){const s=this.s[i];if(!s.on)continue;const x=I[i+1][0];for(let j=0;j<128;j++)s.x[H+p+j]=x?x[j]:0}
+  if(o)for(let j=0;j<128;j++)o[j]=this.out[p+j];
+  this.pos+=128;if(this.pos>=H){this.pos=0;this.frame()}return true}}
+registerProcessor('eco',Eco);
+}</script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"></script>
+<script>{
+const $=i=>document.getElementById(i),ABC='ABCDEFGHJKMNPQRSTUVWXYZ23456789',PRE='karaoke-casa-it-';
+const show=v=>['home','host','mic'].forEach(i=>$(i).hidden=i!==v);
+const err=t=>{$('err').textContent=t||'';$('err').hidden=!t;if(t)scrollTo(0,0)};
+const mkPeer=id=>{const o=window.PEER_OPTS||{};return id?new Peer(id,o):new Peer(o)};
+let lock;const wake=async()=>{try{lock=await navigator.wakeLock.request('screen')}catch{}};
+// Opus: mono, qualità alta, pacchetti da 10 ms per ridurre il ritardo
+const sdp=s=>{const m=s.match(/a=rtpmap:(\d+) opus/i);if(!m)return s;const p=m[1],x='minptime=10;useinbandfec=1;stereo=0;maxaveragebitrate=96000;usedtx=0';
+ const r=new RegExp('a=fmtp:'+p+' [^\\r\\n]*');s=r.test(s)?s.replace(r,'a=fmtp:'+p+' '+x):s.replace(m[0]+'/48000/2',m[0]+'/48000/2\r\na=fmtp:'+p+' '+x);
+ return /a=ptime:/.test(s)?s.replace(/a=ptime:\d+/g,'a=ptime:10'):s.replace(new RegExp('(a=fmtp:'+p+' [^\\r\\n]*)'),'$1\r\na=ptime:10')};
+const level=(an,b)=>{an.getFloatTimeDomainData(b);let s=0;for(const v of b)s+=v*v;return Math.sqrt(s/b.length)};
+let mode='home';
+
+/* ---------- telefono della cassa ---------- */
+let ac,eco,wet,peerH;const free=[0,1,2,3,4,5,6,7,8,9];const mics=new Map(),COL=['#d8ff3e','#ff8a3d','#5fd4ff','#ff7ac8','#ffe14d','#9affc4','#c9a6ff','#ffffff'];let nCol=0;
+async function mkEco(){
+ const code='('+dspEco+')(AudioWorkletProcessor,registerProcessor,sampleRate)';
+ if(ac.audioWorklet)for(const mk of[()=>URL.createObjectURL(new Blob([code],{type:'text/javascript'})),()=>'data:text/javascript;charset=utf-8,'+encodeURIComponent(code)]){
+  try{await Promise.race([ac.audioWorklet.addModule(mk()),new Promise((_,no)=>setTimeout(no,3000))]);
+   const n=new AudioWorkletNode(ac,'eco',{numberOfInputs:11,numberOfOutputs:1,outputChannelCount:[1]});n.port.onmessage=fromEco;
+   return{port:n.port,into:(x,i)=>x.connect(n,0,i),connect:x=>n.connect(x)}}catch(e){console.warn('worklet',e)}}
+ // Ripiego per i siti che bloccano il worklet: stesso calcolo nella pagina
+ let C;const port={onmessage:null,postMessage:d=>fromEco({data:d})};dspEco(class{constructor(){this.port=port}},(n,c)=>C=c,ac.sampleRate);
+ const p=new C(),mg=ac.createChannelMerger(11),n=ac.createScriptProcessor(1024,11,1),I=Array.from({length:11},()=>[null]);window.ecoNode=n;
+ n.onaudioprocess=e=>{const o=e.outputBuffer.getChannelData(0),c=I.map((_,k)=>e.inputBuffer.getChannelData(k));for(let q=0;q<1024;q+=128){for(let k=0;k<11;k++)I[k][0]=c[k].subarray(q,q+128);p.process(I,[[o.subarray(q,q+128)]])}};
+ mg.connect(n);return{port:{postMessage:d=>port.onmessage({data:d})},into:(x,i)=>x.connect(mg,0,i),connect:x=>n.connect(x)}}
+async function audio(){
+ try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
+ ac=new (window.AudioContext||webkitAudioContext)({latencyHint:'interactive'});
+ ac.resume();eco=await mkEco();
+ const c=ac.createDynamicsCompressor(),post=ac.createGain();post.gain.value=.6;c.threshold.value=-10;c.ratio.value=8;c.attack.value=.003;c.release.value=.15;
+ const n=ac.sampleRate*1.4|0,ir=ac.createBuffer(2,n,ac.sampleRate);for(let k=0;k<2;k++){const d=ir.getChannelData(k);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3)}
+ const cv=ac.createConvolver();cv.buffer=ir;wet=ac.createGain();wet.gain.value=.08;
+ eco.connect(c);eco.connect(cv);cv.connect(wet);wet.connect(c);c.connect(post);post.connect(ac.destination)}
+async function host(){
+ err();$('bhost').disabled=true;try{await audio()}catch(e){$('bhost').disabled=false;return err('Audio non partito: '+(e&&e.message||e))}
+ mode='host';show('host');wake();
+ const code=Array.from(crypto.getRandomValues(new Uint8Array(5)),x=>ABC[x%ABC.length]).join('');
+ const link=location.href.split('#')[0]+'#'+code;$('code').textContent=code;
+ const q=qrcode(0,'M');q.addData(link);q.make();$('qr').innerHTML=q.createSvgTag({scalable:true,margin:0});
+ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(link);$('copy').textContent='Link copiato'}catch{$('copy').textContent=link}};
+ peerH=mkPeer(PRE+code);const p=peerH;
+ p.on('open',()=>$('hstate').textContent='Stanza aperta');
+ p.on('disconnected',()=>{$('hstate').textContent='Riconnessione…';setTimeout(()=>{if(!p.destroyed)p.reconnect()},2000)});
+ p.on('error',e=>{if(e.type==='browser-incompatible')err('Qui il collegamento tra telefoni è bloccato (WebRTC): apri il link direttamente in Chrome o Safari.');else if(e.type==='unavailable-id')err('Codice già in uso: ricarica la pagina e crea di nuovo la stanza.');else if(e.type==='network'||e.type==='server-error')$('hstate').textContent='Non raggiungo il server delle stanze (il sito potrebbe bloccarlo), riprovo…'});
+ p.on('call',call=>{call.on('stream',s=>add(call,s));call.on('close',()=>drop(call));call.on('error',()=>drop(call));call.answer(undefined,{sdpTransform:sdp})})}
+function add(call,stream){
+ if(mics.has(call))return;
+ const id=String(call.metadata?.id||''),name=String(call.metadata?.name||'Microfono').slice(0,20);
+ for(const [c,o] of mics)if(id&&o.id===id){drop(c);c.close()}
+ if(!free.length){call.close();return}const i=free.shift();
+ const el=new Audio();el.srcObject=stream;el.muted=true;el.play().catch(()=>{}); // Chrome attiva lo stream solo se è legato a un elemento audio
+ for(const r of call.peerConnection.getReceivers()){try{r.jitterBufferTarget=0}catch{}try{r.playoutDelayHint=0}catch{}}
+ const src=ac.createMediaStreamSource(stream),hp=ac.createBiquadFilter();hp.type='highpass';hp.frequency.value=110;
+ src.connect(hp);eco.into(hp,i+1);eco.port.postMessage({i,on:true});
+ const d=document.createElement('div');d.className='mic';d.style.setProperty('--c',COL[nCol++%COL.length]);
+ d.innerHTML='<div class="row"><b></b><button>Muto</button></div><input type="range" min="0" max="2" step=".05" value="1"><div class="bar"><i></i></div><div class="small"></div>';
+ d.querySelector('b').textContent=name;const sl=d.querySelector('input'),mb=d.querySelector('button');sl.setAttribute('aria-label','Volume di '+name);
+ let mute=false;const set=()=>eco.port.postMessage({i,vol:mute?0:+sl.value});sl.oninput=set;mb.onclick=()=>{mute=!mute;mb.textContent=mute?'Riattiva':'Muto';set()};
+ $('mics').append(d);mics.set(call,{id,i,name,el,src,hp,d,bar:d.querySelector('i'),note:d.querySelector('.small')});$('none').hidden=true;$('cstate').textContent=name+' è entrato: premi di nuovo il tasto, in silenzio.'}
+function drop(call){const o=mics.get(call);if(!o)return;mics.delete(call);o.src.disconnect();o.hp.disconnect();eco.port.postMessage({i:o.i,on:false});free.push(o.i);o.el.srcObject=null;o.d.remove();$('none').hidden=mics.size>0}
+function fromEco({data:d}){
+ if(d.lv)for(const o of mics.values())o.bar.style.transform='scaleX('+Math.min(1,d.lv[o.i]*5)+')';
+ if(d.res){$('cal').disabled=false;const bad=[],loud=[];
+  for(const o of mics.values()){const x=d.res.find(x=>x.i===o.i);if(!x)continue;
+   o.note.textContent=x.k==='rumore'?'Eco non misurata':x.k==='spento'?'Microfono spento':x.ms?'Eco tolta, ritardo '+x.ms+' ms':'Eco tolta';
+   if(x.k==='rumore'||x.k==='spento')bad.push(o.name);if(x.k==='alto')loud.push(o.name)}
+  $('cstate').textContent=!mics.size?'Non c’è ancora nessun microfono.':bad.length?'Da rifare per '+bad.join(', ')+': microfono acceso, musica in pausa e silenzio.':loud.length?'Fatto, ma la cassa è troppo forte per '+loud.join(', ')+': abbassala o allontanatevi, poi ripeti.':'Eco tolta. Se cambi il volume della cassa, premi di nuovo.'}}
+$('bhost').onclick=()=>window.isSecureContext?host():err('Apri la pagina da un indirizzo https, non dal file scaricato.');
+$('vol').oninput=e=>eco.port.postMessage({set:{master:+e.target.value}});
+$('str').oninput=e=>eco.port.postMessage({set:{str:+e.target.value}});
+$('thr').oninput=e=>eco.port.postMessage({set:{thr:+e.target.value}});
+$('cal').onclick=()=>{ac.resume();$('player').querySelector('audio')?.pause();$('cal').disabled=true;$('cstate').textContent='Silenzio, sto ascoltando…';eco.port.postMessage({cal:1})};
+$('rev').oninput=e=>wet.gain.setTargetAtTime(+e.target.value,ac.currentTime,.02);
+$('test').onclick=()=>{ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=523;g.gain.setValueAtTime(.3,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.7);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.7)};
+$('byt').onclick=()=>{const m=$('yt').value.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);if(!m)return err('Non riconosco questo link: incolla quello del video di YouTube.');err();
+ const f=document.createElement('iframe');f.src='https://www.youtube.com/embed/'+m[1]+'?playsinline=1&rel=0';f.allow='autoplay; encrypted-media; fullscreen';f.allowFullscreen=true;f.referrerPolicy='strict-origin-when-cross-origin';f.title='Video della base';$('player').replaceChildren(f)};
+let furl;$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;if(furl)URL.revokeObjectURL(furl);furl=URL.createObjectURL(f);const a=document.createElement('audio');a.controls=true;a.src=furl;$('player').replaceChildren(a);const ms=ac.createMediaElementSource(a);ms.connect(ac.destination);eco.into(ms,0);a.play().catch(()=>{})};
+
+/* ---------- telefono microfono ---------- */
+let peerM,call,stream,room,timer,on=true,myId=Math.random().toString(36).slice(2);
+async function mic(){
+ room=$('join').value.trim().toUpperCase();const name=$('name').value.trim()||'Microfono';
+ if(room.length!==5)return err('Il codice della stanza ha 5 caratteri: lo leggi sul telefono della cassa.');
+ if(!navigator.mediaDevices?.getUserMedia)return err('Qui il microfono è bloccato: apri la pagina con Chrome o Safari da un indirizzo https.');
+ try{localStorage.setItem('nome',name)}catch{}
+ $('bmic').disabled=true;
+ try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1}})}
+ catch(e){return err(e.name==='NotAllowedError'?'Devi permettere il microfono: apri le impostazioni del sito nel browser, consenti il microfono e riprova.':'Non riesco ad aprire il microfono. Chiudi le altre app che lo usano e riprova.')}
+ finally{$('bmic').disabled=false}
+ err();mode='mic';show('mic');$('who').textContent=name;wake();
+ stream.getAudioTracks()[0].onended=()=>{mstate('Microfono interrotto: esci e rientra')};
+ const a=new (window.AudioContext||webkitAudioContext)(),an=a.createAnalyser(),b=new Float32Array(1024);an.fftSize=1024;a.createMediaStreamSource(stream).connect(an);a.resume();
+ (function draw(){if(mode!=='mic')return a.close();$('talk').style.setProperty('--v',on?Math.min(1,level(an,b)*6):0);requestAnimationFrame(draw)})();
+ connect(name)}
+const mstate=t=>$('mstate').textContent=t;
+function connect(name){
+ clearTimeout(timer);if(mode!=='mic')return;
+ const again=t=>{mstate(t);clearTimeout(timer);timer=setTimeout(()=>connect(name),2500)};
+ if(peerM){const old=peerM;peerM=null;old.destroy()}
+ const p=peerM=mkPeer();timer=setTimeout(()=>p===peerM&&again('Non riesco a collegarmi: siete tutti sullo stesso Wi‑Fi?'),15000);
+ p.on('error',e=>{if(p===peerM&&e.type!=='webrtc')again(e.type==='peer-unavailable'?'Stanza '+room+' non trovata, riprovo…':'Connessione persa, riprovo…')});
+ p.on('open',()=>{if(p!==peerM||call?.p===p)return;const c=p.call(PRE+room,stream,{metadata:{name,id:myId},sdpTransform:sdp});c.p=p;call=c;
+  const pc=c.peerConnection;
+  c.on('iceStateChanged',s=>{if(p!==peerM)return;if(s==='connected'||s==='completed'){clearTimeout(timer);mstate('Collegato alla cassa');
+    for(const x of pc.getSenders())if(x.track){const q=x.getParameters();if(q.encodings?.[0]){q.encodings[0].maxBitrate=96000;q.encodings[0].priority=q.encodings[0].networkPriority='high';x.setParameters(q).catch(()=>{})}}}
+   else if(s==='failed'||s==='disconnected')again('Connessione persa, riprovo…')});
+  c.on('close',()=>p===peerM&&again('Connessione persa, riprovo…'))})}
+$('bmic').onclick=mic;
+$('talk').onclick=()=>{on=!on;stream.getAudioTracks()[0].enabled=on;$('talk').classList.toggle('off',!on);$('talk').setAttribute('aria-pressed',on);$('talk').firstChild.textContent=on?'Acceso':'Spento'};
+$('leave').onclick=()=>{mode='home';clearTimeout(timer);stream.getTracks().forEach(t=>t.stop());const p=peerM;peerM=null;p?.destroy();if(!on){on=true;$('talk').classList.remove('off');$('talk').setAttribute('aria-pressed',true);$('talk').firstChild.textContent='Acceso'}show('home')};
+
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&mode!=='home'){wake();ac?.resume()}});
+addEventListener('pagehide',()=>{peerM?.destroy();peerH?.destroy()});
+try{$('name').value=localStorage.getItem('nome')||''}catch{}
+const h=()=>{const c=location.hash.slice(1).toUpperCase();if(/^[A-Z0-9]{5}$/.test(c))$('join').value=c};h();addEventListener('hashchange',h);
+}</script></body></html>
